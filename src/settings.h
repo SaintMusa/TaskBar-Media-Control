@@ -39,6 +39,13 @@ struct Settings {
     bool operator==(const Settings&) const = default;
 };
 
+// HideAfterPausedSeconds is kept between 1 second (0 would hide at once) and
+// one day, whether it comes from the file or the settings window. The upper
+// bound also keeps seconds * 1000 inside the 32-bit milliseconds SetTimer takes.
+constexpr UINT kMinHideAfterPausedSeconds = 1;
+constexpr UINT kMaxHideAfterPausedSeconds = 86400;
+UINT ClampHideAfterPausedSeconds(unsigned long seconds);
+
 std::wstring SettingsPath();
 // Creates the file with defaults and comments on first run.
 Settings LoadSettings();

@@ -1,6 +1,7 @@
 #include "settings.h"
 #include "list_text.h"
 #include <shlobj.h>
+#include <algorithm>
 #include <cstdio>
 
 namespace {
@@ -57,6 +58,10 @@ std::wstring ReadString(const wchar_t* section, const wchar_t* key, const wchar_
 
 } // namespace
 
+UINT ClampHideAfterPausedSeconds(unsigned long seconds) {
+    return static_cast<UINT>(std::clamp<unsigned long>(seconds, kMinHideAfterPausedSeconds, kMaxHideAfterPausedSeconds));
+}
+
 std::wstring AppDataSettingsPath() {
     PWSTR appData = nullptr;
     std::wstring dir;
@@ -111,7 +116,9 @@ Settings LoadSettings() {
     }
     Settings s;
     s.stayVisibleWhenPaused = GetPrivateProfileIntW(L"General", L"StayVisibleWhenPaused", 0, path.c_str()) != 0;
-    s.hideAfterPausedSeconds = GetPrivateProfileIntW(L"General", L"HideAfterPausedSeconds", 30, path.c_str());
+    // The profile API reads "-1" as 4294967295 and text it can't read as 0, so clamp.
+    s.hideAfterPausedSeconds = ClampHideAfterPausedSeconds(
+        GetPrivateProfileIntW(L"General", L"HideAfterPausedSeconds", 30, path.c_str()));
     s.artColorSeekbar = GetPrivateProfileIntW(L"General", L"ArtColorSeekbar", 1, path.c_str()) != 0;
     s.ignoredApps = SplitList(ReadString(L"Apps", L"Ignore", L""));
     s.pinnedApp = ReadString(L"Apps", L"Pinned", L"");

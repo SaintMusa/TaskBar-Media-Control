@@ -27,7 +27,6 @@ constexpr int kToggleRow = 56, kNumberRow = 56, kHotkeyRow = 56, kLinkRow = 48, 
 constexpr int kBoxHeight = 32, kBoxRadius = 6, kBoxPad = 10, kEditHeight = 18;
 constexpr int kToggleWidth = 40, kToggleHeight = 20;
 constexpr int kNumberBoxWidth = 88, kHotkeyBoxWidth = 232, kClearSize = 24;
-constexpr int kMaxHideSeconds = 86400;
 
 constexpr int kEditIdFirst = 1000;
 
@@ -223,7 +222,7 @@ void ApplyText(Field field, const std::wstring& text, Settings& s) {
     case Field::HideAfter: {
         const std::wstring digits = Trimmed(text);
         if (digits.empty()) return; // leave it as it was
-        s.hideAfterPausedSeconds = static_cast<UINT>(std::clamp<unsigned long>(wcstoul(digits.c_str(), nullptr, 10), 1, kMaxHideSeconds));
+        s.hideAfterPausedSeconds = ClampHideAfterPausedSeconds(wcstoul(digits.c_str(), nullptr, 10));
         break;
     }
     case Field::Pinned: s.pinnedApp = Trimmed(text); break;
