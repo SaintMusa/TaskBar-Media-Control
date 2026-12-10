@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 # The version is set here and nowhere else: a release is tagged v<this>.
-project(TaskbarMedia VERSION 1.0.0 LANGUAGES CXX)
+project(TaskbarMedia VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
