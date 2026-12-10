@@ -13,6 +13,8 @@ struct Settings {
     UINT hideAfterPausedSeconds = 30;
     // Color the seekbar with the cover art's main color.
     bool artColorSeekbar = true;
+    // Ask GitHub for a newer release at start and once a day.
+    bool checkForUpdates = true;
 
     // Apps never to show, matched exactly (ignoring case) against the app's
     // name ("Spotify"), exe ("msedge.exe") or AppUserModelID.

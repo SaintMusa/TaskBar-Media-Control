@@ -11,6 +11,7 @@
 #include <vector>
 #include "hotkey.h"
 #include "list_text.h"
+#include "version.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -43,7 +44,7 @@ enum class Page { General, Apps, Hotkeys };
 enum class Kind { Toggle, Number, Text, Hotkey, Link, Note };
 enum class Field {
     None,
-    StartWithWindows, StayVisible, HideAfter, ArtColor, OpenFile,
+    StartWithWindows, StayVisible, HideAfter, ArtColor, CheckUpdates, CheckNow, OpenFile,
     Pinned, Ignored, PreferMusic, MusicApps, PreferNonBrowsers, Browsers,
     HotkeyNote, HkPlayPause, HkNext, HkPrevious, HkSwitchApp,
 };
@@ -60,6 +61,9 @@ constexpr RowSpec kGeneralRows[] = {
     {Field::StayVisible, Kind::Toggle, L"Stay visible when paused", L"Keep showing the last track instead of hiding."},
     {Field::HideAfter, Kind::Number, L"Hide after pausing for", L"Seconds. Used when the option above is off."},
     {Field::ArtColor, Kind::Toggle, L"Color the seekbar from the cover art", L"Use the cover's main color for the progress bar."},
+    {Field::CheckUpdates, Kind::Toggle, L"Check for updates",
+     L"Ask GitHub once a day. You have version " TM_VERSION_WTEXT L"."},
+    {Field::CheckNow, Kind::Link, L"Check for updates now", nullptr},
     {Field::OpenFile, Kind::Link, L"Open settings file", nullptr},
 };
 constexpr RowSpec kAppsRows[] = {
@@ -194,6 +198,7 @@ bool ToggleValue(Field field, const Settings& s) {
     case Field::StartWithWindows: return StartsWithWindows();
     case Field::StayVisible: return s.stayVisibleWhenPaused;
     case Field::ArtColor: return s.artColorSeekbar;
+    case Field::CheckUpdates: return s.checkForUpdates;
     case Field::PreferMusic: return s.preferMusicApps;
     case Field::PreferNonBrowsers: return s.preferNonBrowsers;
     default: return false;
@@ -237,6 +242,7 @@ void FlipToggle(Field field, Settings& s) {
     switch (field) {
     case Field::StayVisible: s.stayVisibleWhenPaused = !s.stayVisibleWhenPaused; break;
     case Field::ArtColor: s.artColorSeekbar = !s.artColorSeekbar; break;
+    case Field::CheckUpdates: s.checkForUpdates = !s.checkForUpdates; break;
     case Field::PreferMusic: s.preferMusicApps = !s.preferMusicApps; break;
     case Field::PreferNonBrowsers: s.preferNonBrowsers = !s.preferNonBrowsers; break;
     default: break;
@@ -756,7 +762,11 @@ void OnLeftUp(POINT pt) {
                 }
                 break;
             case Kind::Link:
-                if (win.host.openFile) win.host.openFile();
+                if (field == Field::CheckNow) {
+                    if (win.host.checkForUpdates) win.host.checkForUpdates();
+                } else if (win.host.openFile) {
+                    win.host.openFile();
+                }
                 break;
             case Kind::Hotkey:
                 if (pressedClear) {

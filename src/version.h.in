@@ -1,0 +1,8 @@
+// CMake fills this in from project(VERSION ...) in CMakeLists.txt, the one
+// place the version is set. Both version.rc and the update check read it, so
+// the version Windows shows and the one compared with GitHub always agree.
+#pragma once
+
+#define TM_VERSION_BINARY @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+#define TM_VERSION_TEXT "@PROJECT_VERSION@"
+#define TM_VERSION_WTEXT L"@PROJECT_VERSION@"

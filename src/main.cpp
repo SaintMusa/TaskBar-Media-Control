@@ -3,7 +3,8 @@
 // A small translucent box is attached as a child window of the taskbar
 // (no injection, no hooks into Explorer) in the empty space left of the
 // centered icons, and shows what's playing. Everything is event-driven:
-// no polling timers.
+// no polling timers, apart from a once-a-day update check that can be
+// turned off.
 
 #include <windows.h>
 #include <windowsx.h>
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <cwchar>
 #include <memory>
+#include <utility>
 #include <vector>
 #include "app_info.h"
 #include "hotkey.h"
@@ -29,6 +31,7 @@
 #include "settings.h"
 #include "settings_window.h"
 #include "taskbar_watcher.h"
+#include "updater.h"
 #include "volume.h"
 
 using Microsoft::WRL::ComPtr;
@@ -43,6 +46,7 @@ enum : UINT {
     WM_APP_TASKBAR_CHANGED,       // UIA says the layout moved; re-read soon
     WM_APP_MEDIA,                 // what's playing changed
     WM_APP_APPBAR,                // shell notifications (full screen apps)
+    WM_APP_UPDATE,                // an update check ended; lParam is an UpdateResult*
 };
 enum : UINT_PTR {
     kTimerRelayout = 1,
@@ -55,6 +59,7 @@ enum : UINT_PTR {
     kTimerFlash,
     kTimerFade,
     kTimerNoMedia,
+    kTimerUpdateCheck,
 };
 enum : UINT {
     kCmdExit = 1,
@@ -72,6 +77,8 @@ enum : UINT {
     kCmdStartWithWindows,
     kCmdOpenSettings,
     kCmdSettings,
+    kCmdUpdateAvailable,
+    kCmdCheckUpdates,
     kCmdSwitchFirst = 1000,   // + index into MediaInfo::sessions
     kCmdUnignoreFirst = 2000, // + index into Settings::ignoredApps
 };
@@ -88,6 +95,9 @@ constexpr int64_t kSeekStepMs = 5000;   // per wheel notch
 constexpr ULONGLONG kFadeMs = 220;      // cross-fade between tracks
 constexpr ULONGLONG kPopupReopenGuardMs = 300;
 constexpr UINT kFadeFrameMs = 15;       // only while a fade is running
+constexpr UINT kFirstUpdateCheckMs = 10 * 1000;           // after start, once the network is likely up
+constexpr UINT kUpdateCheckIntervalMs = 24 * 60 * 60 * 1000; // then once a day
+constexpr size_t kMaxNotesShown = 800;                    // release notes in the update message
 constexpr int kPreferredWidth = 300;   // all sizes in DIPs (96 DPI pixels)
 constexpr int kMinWidth = 160;
 constexpr int kMargin = 8;
@@ -190,6 +200,15 @@ struct State {
     bool fullscreen = false; // a full screen app or game is in front
     bool idleHidden = false; // media has been paused for settings.hideAfterPausedSeconds
     bool noMediaPending = false; // the last app's media ended; kTimerNoMedia is running
+
+    // Update check. A newer release, once found, stays offered in the menu.
+    bool updateChecking = false;   // a check is running on its own thread
+    bool updateAsked = false;      // the user asked; say what the running check finds
+    bool updateMessageOpen = false; // one update message at a time
+    std::wstring updateVersion;    // the newer release's tag, empty if none found
+    std::wstring updatePageUrl;
+    std::wstring updateNotes;
+    std::wstring updateOffered;    // the tag already offered unasked, so a daily check doesn't repeat it
     bool filterJustChanged = false; // hiding an app is a choice, so it takes effect at once
     Settings settings;
 
@@ -1157,7 +1176,92 @@ AppFilter FilterFrom(const Settings& s) {
 }
 
 // Takes new settings (from the menu or an edit of the file) into effect.
+// ---------------------------------------------------------------------------
+// Update check (see updater.h). Like TrafficMonitor: tell the user and open
+// the release page; they download the new version themselves.
+
+void CheckForUpdates(bool asked) {
+    if (asked) g.updateAsked = true;
+    if (g.updateChecking) return; // the running check will answer this request too
+    g.updateChecking = true;
+    StartUpdateCheck(g.controller, WM_APP_UPDATE);
+}
+
+// Starts the timer for the next automatic check, or stops it when they're off.
+void ScheduleUpdateCheck(UINT delayMs) {
+    if (g.settings.checkForUpdates) {
+        SetTimer(g.controller, kTimerUpdateCheck, delayMs, nullptr);
+    } else {
+        KillTimer(g.controller, kTimerUpdateCheck);
+    }
+}
+
+void OpenUpdatePage() {
+    const std::wstring& url = g.updatePageUrl.empty() ? std::wstring(ReleasesPageUrl()) : g.updatePageUrl;
+    ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+// A message box from the app. Its loop keeps the widget running meanwhile.
+int UpdateMessage(const std::wstring& text, UINT type) {
+    g.updateMessageOpen = true;
+    const int answer = MessageBoxW(nullptr, text.c_str(), L"TaskbarMedia", type | MB_SETFOREGROUND);
+    g.updateMessageOpen = false;
+    return answer;
+}
+
+void OfferUpdate() {
+    if (g.updateMessageOpen) return;
+    std::wstring text = L"A new version of TaskbarMedia is available: " + g.updateVersion + L"\n(you have " +
+                        CurrentVersion() + L")";
+    if (!g.updateNotes.empty()) {
+        std::wstring notes = g.updateNotes.substr(0, kMaxNotesShown);
+        if (notes.size() < g.updateNotes.size()) notes += L"...";
+        text += L"\n\nWhat's new:\n" + notes;
+    }
+    text += L"\n\nOpen the download page?";
+    if (UpdateMessage(text, MB_YESNO | MB_ICONINFORMATION) == IDYES) OpenUpdatePage();
+}
+
+void OnUpdateResult(std::unique_ptr<UpdateResult> result) {
+    g.updateChecking = false;
+    const bool asked = std::exchange(g.updateAsked, false);
+    const std::wstring current = CurrentVersion();
+    switch (result->status) {
+    case UpdateResult::Status::Available:
+        Log(L"Update check: %s is available (this is %s)", result->version.c_str(), current.c_str());
+        g.updateVersion = result->version;
+        g.updatePageUrl = result->pageUrl;
+        g.updateNotes = result->notes;
+        if (asked || g.updateOffered != g.updateVersion) {
+            g.updateOffered = g.updateVersion;
+            OfferUpdate();
+        }
+        return;
+    case UpdateResult::Status::UpToDate:
+        Log(L"Update check: up to date (latest release %s, this is %s)", result->version.c_str(), current.c_str());
+        g.updateVersion.clear();
+        if (asked && !g.updateMessageOpen) {
+            UpdateMessage(L"You have the latest version of TaskbarMedia (" + current + L").", MB_OK | MB_ICONINFORMATION);
+        }
+        return;
+    case UpdateResult::Status::NoRelease:
+        Log(L"Update check: no release published yet");
+        if (asked && !g.updateMessageOpen) {
+            UpdateMessage(L"No release of TaskbarMedia has been published yet. You have version " + current + L".",
+                          MB_OK | MB_ICONINFORMATION);
+        }
+        return;
+    case UpdateResult::Status::Failed:
+        Log(L"Update check failed: %s", result->error.c_str());
+        if (asked && !g.updateMessageOpen) {
+            UpdateMessage(L"Couldn't check for updates.\n\n" + result->error, MB_OK | MB_ICONWARNING);
+        }
+        return;
+    }
+}
+
 void ApplySettings(const Settings& next) {
+    const bool updateCheckChanged = next.checkForUpdates != g.settings.checkForUpdates;
     const bool filterChanged = next.ignoredApps != g.settings.ignoredApps || next.pinnedApp != g.settings.pinnedApp ||
                                next.musicApps != g.settings.musicApps ||
                                next.browsers != g.settings.browsers ||
@@ -1173,6 +1277,7 @@ void ApplySettings(const Settings& next) {
         g.media.SetFilter(FilterFrom(g.settings));
     }
     if (hotkeysChanged) RegisterHotkeys();
+    if (updateCheckChanged) ScheduleUpdateCheck(kFirstUpdateCheckMs); // or stop, when turned off
     if (g.settings.stayVisibleWhenPaused) {
         KillTimer(g.controller, kTimerIdleHide);
         g.idleHidden = false;
@@ -1196,6 +1301,7 @@ void OpenSettings() {
     };
     host.lightTheme = [] { return g.lightTheme; };
     host.openFile = [] { OpenSettingsFile(); };
+    host.checkForUpdates = [] { CheckForUpdates(true); };
     host.pauseHotkeys = [](bool paused) {
         if (paused) {
             UnregisterHotkeys();
@@ -1383,6 +1489,10 @@ void ShowMenu() {
     HMENU menu = CreatePopupMenu();
     HMENU switchTo = nullptr, repeat = nullptr, ignored = nullptr;
 
+    if (!g.updateVersion.empty()) {
+        AppendMenuW(menu, MF_STRING, kCmdUpdateAvailable, (L"Update available: " + g.updateVersion + L"...").c_str());
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
     if (!m.appId.empty()) AppendMenuW(menu, MF_STRING, kCmdOpenApp, MenuLabel(L"Open " + name).c_str());
     if (m.sessions.size() > 1) {
         switchTo = CreatePopupMenu();
@@ -1430,6 +1540,7 @@ void ShowMenu() {
     AppendMenuW(menu, checked(StartsWithWindows()), kCmdStartWithWindows, L"Start with Windows");
     AppendMenuW(menu, MF_STRING, kCmdSettings, L"Settings...");
     AppendMenuW(menu, MF_STRING, kCmdOpenSettings, L"Open settings file");
+    AppendMenuW(menu, MF_STRING, kCmdCheckUpdates, L"Check for updates");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kCmdExit, L"Exit TaskbarMedia");
 
@@ -1465,6 +1576,8 @@ void ShowMenu() {
     case kCmdStartWithWindows: SetStartWithWindows(!StartsWithWindows()); break;
     case kCmdSettings: OpenSettings(); break;
     case kCmdOpenSettings: OpenSettingsFile(); break;
+    case kCmdUpdateAvailable: OfferUpdate(); break;
+    case kCmdCheckUpdates: CheckForUpdates(true); break;
     case kCmdExit: DestroyWindow(g.controller); break;
     }
 }
@@ -1619,6 +1732,9 @@ LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         OnMediaChanged();
         return 0;
+    case WM_APP_UPDATE:
+        OnUpdateResult(std::unique_ptr<UpdateResult>(reinterpret_cast<UpdateResult*>(lp)));
+        return 0;
     case WM_TIMER:
         KillTimer(hwnd, wp);
         if (wp == kTimerRelayout && g.taskbar) {
@@ -1644,6 +1760,9 @@ LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         } else if (wp == kTimerFlash) {
             g.flashText.clear();
             Render();
+        } else if (wp == kTimerUpdateCheck) {
+            CheckForUpdates(false);
+            ScheduleUpdateCheck(kUpdateCheckIntervalMs);
         } else if (wp == kTimerSettingsReload) {
             if (Settings next = LoadSettings(); !(next == g.settings)) {
                 Log(L"Settings file changed; applying");
@@ -1681,7 +1800,8 @@ LRESULT CALLBACK ControllerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 average(g.marqueeTicks, g.marqueeRenders), average(g.presentTicks, total));
         }
         for (UINT_PTR timer : {kTimerRelayout, kTimerAttachRetry, kTimerProgress, kTimerIdleHide, kTimerWheelRest,
-                               kTimerMarquee, kTimerSettingsReload, kTimerFlash, kTimerFade, kTimerNoMedia}) {
+                               kTimerMarquee, kTimerSettingsReload, kTimerFlash, kTimerFade, kTimerNoMedia,
+                               kTimerUpdateCheck}) {
             KillTimer(hwnd, timer);
         }
         ClosePopup();
@@ -1737,6 +1857,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     RegisterAppBar();
     RegisterHotkeys();
     Attach();
+    ScheduleUpdateCheck(kFirstUpdateCheckMs);
 
     // Windows signals this handle when the settings folder changes, so hand
     // edits apply on save without polling the file. The folder also holds the

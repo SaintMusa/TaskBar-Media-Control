@@ -14,6 +14,7 @@ struct SettingsHost {
     std::function<void(const Settings&)> apply;     // save and apply new ones
     std::function<bool()> lightTheme;               // the system theme
     std::function<void()> openFile;                 // open settings.ini in an editor
+    std::function<void()> checkForUpdates;          // check GitHub now and say what was found
     std::function<void(bool paused)> pauseHotkeys;  // so a key press can be captured
                                                      // even if it's already a hotkey
 };

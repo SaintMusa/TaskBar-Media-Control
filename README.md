@@ -19,6 +19,7 @@ CPU while nothing changes, and it doesn't modify Explorer or any system file.
 - [Build](#build)
 - [Use](#use)
 - [Settings](#settings)
+- [Updates](#updates)
 - [Uninstall](#uninstall)
 - [How it works](#how-it-works)
 - [Known limitations](#known-limitations)
@@ -54,6 +55,7 @@ CPU while nothing changes, and it doesn't modify Explorer or any system file.
 - A settings window for every option, including picking hotkeys by pressing them
 - Optional global hotkeys, off by default
 - Optional start with Windows
+- Tells you when a new version is out on GitHub (can be turned off)
 - Follows the system light/dark theme
 - Comes back by itself if Explorer restarts
 
@@ -99,7 +101,7 @@ plays something.
 | Seek | Shift + scroll |
 | Change the app's volume | Ctrl + scroll |
 | See the full title | Rest the mouse on the widget |
-| Open shuffle, repeat, hiding apps, **Settings...** and **Exit** | Right-click the widget |
+| Open shuffle, repeat, hiding apps, **Settings...**, **Check for updates** and **Exit** | Right-click the widget |
 
 In the pop-up player, click the art or the app name to bring that app forward.
 Esc or a click elsewhere closes the pop-up. While it's open:
@@ -128,6 +130,7 @@ can't be written to, for example under Program Files, the file goes to
 | `StayVisibleWhenPaused` | `0` | `1` keeps showing the last track while paused |
 | `HideAfterPausedSeconds` | `30` | Otherwise, hide after this many seconds paused (1 to 86400) |
 | `ArtColorSeekbar` | `1` | Color the seekbar with the cover art's main color |
+| `CheckForUpdates` | `1` | Ask GitHub for a newer version 10 seconds after start and once a day |
 | `Ignore` | empty | Apps never to show, separated by `;`. Use the name from the right-click menu (`Spotify`), an exe name (`msedge.exe`) or an app ID |
 | `Pinned` | empty | An app to show whenever it's open. Switching away lasts until you switch back or the pinned app plays |
 | `PreferMusicApps` | `1` | While a music app plays, show it over any other app |
@@ -140,6 +143,20 @@ A hotkey is any of Ctrl, Alt, Shift and Win plus one key, joined with `+`, for
 example `PlayPause=Ctrl+Alt+Up`. The key can be a letter, a digit, F1 to F24,
 Space, an arrow (Left, Right, Up, Down), Home, End, PageUp or PageDown. In the
 settings window you can press the keys instead of typing them.
+
+## Updates
+
+TaskbarMedia asks GitHub for the project's latest release 10 seconds after it
+starts and once a day after that. When a newer version is out, it shows what
+changed and offers to open the download page; the menu keeps an
+**Update available** item until you update. It doesn't download or install
+anything itself: you replace `TaskbarMedia.exe` with the new one. Your
+settings stay, since they're in `settings.ini`.
+
+The check sends one HTTPS request to `api.github.com`, which sees your IP
+address like any website you visit. Nothing else is sent. To turn it off, clear
+**Check for updates** in the settings window or set `CheckForUpdates=0`. You
+can still check by hand from the right-click menu or the settings window.
 
 ## Uninstall
 
@@ -162,7 +179,8 @@ The app is event-driven: it wakes up only when Windows reports a change. The
 only repeating timers are the seekbar, which redraws once each time the bar
 grows by a pixel, and scrolling text, which only copies a pre-drawn strip of
 pixels while the text moves. Both run only while something plays and the
-widget is visible, so an idle widget uses no CPU.
+widget is visible, so an idle widget uses no CPU. The one exception is the
+once-a-day update check, which can be turned off.
 
 | File | What it does |
 |---|---|
@@ -178,7 +196,9 @@ widget is visible, so an idle widget uses no CPU.
 | `src/hotkey.*` | Reading and writing hotkeys such as `Ctrl+Alt+Up`, for the settings file and the window's key capture. |
 | `src/list_text.*` | The `;`-separated lists in `settings.ini`. |
 | `src/volume.*` | Changing one app's volume through the Windows audio session API. |
-| `src/version.rc` | The name and version Windows shows for the exe, in Task Manager and the Startup apps list. |
+| `src/updater.*` | The update check: asks GitHub's API for the latest release with WinHTTP, on a thread of its own, and reads the JSON reply. |
+| `src/version_compare.*` | Reading and comparing version numbers such as `v1.10.0`, part by part as numbers, so `tests/` can check them. |
+| `src/version.h.in`, `src/version.rc` | The version, set once in `CMakeLists.txt` (`project(... VERSION ...)`). CMake fills it into `version.h`, which the update check and `version.rc` both read. `version.rc` is the name and version Windows shows for the exe, in Task Manager and the Startup apps list. |
 
 Each run writes a short diagnostic log to `TaskbarMedia.log` next to the exe,
 replacing the previous one. It helps when reporting a problem.
