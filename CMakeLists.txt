@@ -20,6 +20,7 @@ add_executable(TaskbarMedia WIN32
     src/settings.cpp
     src/volume.cpp
     src/app.manifest
+    src/version.rc
 )
 
 target_compile_definitions(TaskbarMedia PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)

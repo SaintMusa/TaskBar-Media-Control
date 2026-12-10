@@ -1,0 +1,36 @@
+// The details Windows shows for the exe: in Task Manager, in Settings > Apps >
+// Startup, and in the file's Properties > Details tab. Without this block they
+// show only the file name.
+#include <winver.h>
+
+#define TM_VERSION_BINARY 1,0,0,0
+#define TM_VERSION_TEXT "1.0.0"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION TM_VERSION_BINARY
+PRODUCTVERSION TM_VERSION_BINARY
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0" // US English, Unicode
+        BEGIN
+            VALUE "CompanyName", "SaintMusa"
+            VALUE "FileDescription", "TaskBar Media Control"
+            VALUE "FileVersion", TM_VERSION_TEXT
+            VALUE "InternalName", "TaskbarMedia"
+            VALUE "LegalCopyright", "Copyright (C) 2026 SaintMusa"
+            VALUE "OriginalFilename", "TaskbarMedia.exe"
+            VALUE "ProductName", "TaskBar Media Control"
+            VALUE "ProductVersion", TM_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
