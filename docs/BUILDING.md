@@ -76,7 +76,12 @@ once-a-day update check, which can be turned off.
 ## Making a release
 
 Releases are built by GitHub, not on your PC, by the workflow in
-[`.github/workflows/release.yml`](../.github/workflows/release.yml).
+[`.github/workflows/build.yml`](../.github/workflows/build.yml). It builds
+twice, on an x64 machine and on an ARM64 machine, and runs the tests on each.
+
+Every push to `main` is built the same way. To try a change before it's
+released, open the run on the **Actions** tab and download the exe from its
+**Artifacts**.
 
 1. Raise the version in `CMakeLists.txt`, in
    `project(TaskbarMedia VERSION 1.1.0 ...)`. It's the only place the version
@@ -91,9 +96,10 @@ Releases are built by GitHub, not on your PC, by the workflow in
    git push origin v1.1.0
    ```
 
-3. The workflow builds `TaskbarMedia.exe`, runs the tests, checks that the tag
-   matches the version in `CMakeLists.txt`, and publishes a release with the exe
-   and its SHA-256 checksum. If any step fails, nothing is published.
+3. The workflow builds `TaskbarMedia.exe` (x64) and `TaskbarMedia-arm64.exe`,
+   runs the tests on each, checks that the tag matches the version in
+   `CMakeLists.txt`, and publishes a release with both exes and their SHA-256
+   checksums. If any step fails on either machine, nothing is published.
 4. Edit the release on GitHub to describe what changed. That text is what the
    app shows users in its update message.
 

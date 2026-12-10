@@ -14,10 +14,11 @@ CPU while nothing changes, and it doesn't modify Explorer or any system file.
 
 ## Download
 
-Get `TaskbarMedia.exe` from the
-[latest release](https://github.com/SaintMusa/TaskBar-Media-Control/releases/latest),
-put it in any folder, and run it. There's nothing to install. The widget
-appears on the taskbar as soon as an app plays something.
+Get it from the
+[latest release](https://github.com/SaintMusa/TaskBar-Media-Control/releases/latest):
+`TaskbarMedia.exe` for most PCs, or `TaskbarMedia-arm64.exe` for ARM PCs such
+as Snapdragon laptops. Put it in any folder and run it. There's nothing to
+install. The widget appears on the taskbar as soon as an app plays something.
 
 The first time you run it, Windows may say *Windows protected your PC*,
 because the exe isn't code-signed (signed with a paid certificate). Click

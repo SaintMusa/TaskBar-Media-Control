@@ -1,12 +1,15 @@
-# Builds TaskbarMedia.exe on GitHub's Windows machines and, for a pushed tag
-# such as v1.1.0, publishes it as a release. See docs/BUILDING.md.
+# Builds TaskbarMedia for x64 and ARM64 on GitHub's Windows machines and runs
+# the tests on each. See docs/BUILDING.md.
 #
-# Run it by hand from the Actions tab ("Run workflow") to build and test
-# without publishing anything.
-name: Release
+# - Every push to main: the exes are kept as downloadable test builds
+#   (Actions tab > the run > Artifacts).
+# - A pushed tag such as v1.1.0: also published as a release.
+# - "Run workflow" on the Actions tab: build and test only.
+name: Build
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -16,23 +19,39 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false # report both machines' results, even if one fails
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            tools: Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+            exe: TaskbarMedia.exe
+          - arch: arm64
+            runner: windows-11-arm # a real ARM machine, so the tests run natively
+            tools: Microsoft.VisualStudio.Component.VC.Tools.ARM64
+            exe: TaskbarMedia-arm64.exe
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Build and test
         shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          TOOLS: ${{ matrix.tools }}
         run: |
           # Find whichever Visual Studio the machine has, rather than naming
           # one: GitHub replaces them over time.
           # VS's own setup script also calls vswhere by name, so its folder goes on PATH.
           $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
           $env:PATH = "$installer;$env:PATH"
-          $vs = vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $vs) { throw "No Visual Studio with the C++ tools was found." }
+          $vs = vswhere -latest -products * -requires $env:TOOLS -property installationPath
+          if (-not $vs) { throw "No Visual Studio with the $env:ARCH C++ tools was found." }
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
-          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
-          "Visual Studio: $vs; MSVC tools $env:VCToolsVersion"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$env:ARCH -host_arch=$env:ARCH"
+          "Visual Studio: $vs; MSVC tools $env:VCToolsVersion; target $env:VSCMD_ARG_TGT_ARCH"
 
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           if ($LASTEXITCODE) { throw "CMake configure failed." }
@@ -56,24 +75,26 @@ jobs:
           }
           "Version $built matches the tag."
 
-      - name: Write the checksum
+      - name: Name the exe and write its checksum
         shell: pwsh
+        env:
+          EXE: ${{ matrix.exe }}
         run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item build\TaskbarMedia.exe "out\$env:EXE"
           # SHA-256 lets anyone check the download is the file built here.
-          $hash = (Get-FileHash build\TaskbarMedia.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  TaskbarMedia.exe" | Set-Content -NoNewline -Encoding ascii build\TaskbarMedia.exe.sha256
-          "SHA-256: $hash"
+          $hash = (Get-FileHash "out\$env:EXE" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $env:EXE" | Set-Content -NoNewline -Encoding ascii "out\$env:EXE.sha256"
+          "SHA-256 of ${env:EXE}: $hash"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: TaskbarMedia
-          path: |
-            build/TaskbarMedia.exe
-            build/TaskbarMedia.exe.sha256
+          name: TaskbarMedia-${{ matrix.arch }}
+          path: out/
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: build # waits for both machines; any failure means no release
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -81,14 +102,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: TaskbarMedia
+          pattern: TaskbarMedia-*
+          merge-multiple: true
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" TaskbarMedia.exe TaskbarMedia.exe.sha256 \
+          ls -l
+          gh release create "$TAG" \
+            TaskbarMedia.exe TaskbarMedia.exe.sha256 \
+            TaskbarMedia-arm64.exe TaskbarMedia-arm64.exe.sha256 \
             --repo "$GITHUB_REPOSITORY" \
             --title "TaskBar Media Control ${TAG#v}" \
             --generate-notes
