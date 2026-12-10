@@ -59,9 +59,9 @@ once-a-day update check, which can be turned off.
 |---|---|
 | `src/main.cpp` | The widget window: layout, drawing (Direct2D in software mode), menu and tooltip. A hidden window listens for Windows broadcasts such as Explorer restarts and theme changes. |
 | `src/popup.*` | The pop-up player: its own window with Windows 11 acrylic, created on open and destroyed on close. |
-| `src/settings_window.*` | The settings window: three pages drawn with Direct2D, with Windows' own text boxes for typing. It saves through the same `settings.*` code as the menu. |
+| `src/settings_window.*` | The settings window: four pages drawn with Direct2D, with Windows' own text boxes for typing. It saves through the same `settings.*` code as the menu. |
 | `src/taskbar_watcher.*` | Finds the Start and Widgets buttons, the icon strip and the system tray with UI Automation, on its own thread, to learn where the free space is. |
-| `src/placement.*` | Decides which side of the icons the widget goes on and how wide it is, from plain numbers, so `tests/` can check it. |
+| `src/placement.*` | Decides which side of the icons the widget goes on (or the side chosen in settings), where, and how wide, from plain numbers, so `tests/` can check it. |
 | `src/media_watcher.*` | Follows the Windows media sessions (`GlobalSystemMediaTransportControls`) on one worker thread, and decodes cover art and app icons. |
 | `src/app_filter.*` | The rules for which app to show, kept free of Windows objects so `tests/` can check them. |
 | `src/app_info.*` | The app behind a media session: its name, exe and windows (to bring it forward). |

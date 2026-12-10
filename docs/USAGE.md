@@ -51,6 +51,8 @@ can't be written to, for example under Program Files, the file goes to
 | `HideAfterPausedSeconds` | `30` | Otherwise, hide after this many seconds paused (1 to 86400) |
 | `ArtColorSeekbar` | `1` | Color the seekbar with the cover art's main color |
 | `CheckForUpdates` | `1` | Ask GitHub for a newer version 10 seconds after start and once a day |
+| `[Position]` `Position` | `Auto` | Which side of the taskbar icons the widget goes on. `Auto` sits left of centered icons and moves right of them when the left is full. `Left` or `Right` stays on that side, and hides while it has no room |
+| `[Position]` `Offset` | `0` | Extra space (0 to 1000 pixels at 100% scaling) between the widget and the screen edge on the left side, or the icons on the right side. Use it to make room for other taskbar tools |
 | `Ignore` | empty | Apps never to show, separated by `;`. Use the name from the right-click menu (`Spotify`), an exe name (`msedge.exe`) or an app ID |
 | `Pinned` | empty | An app to show whenever it's open. Switching away lasts until you switch back or the pinned app plays |
 | `PreferMusicApps` | `1` | While a music app plays, show it over any other app |
@@ -84,8 +86,7 @@ can still check by hand from the right-click menu or the settings window.
    `TaskbarMedia` entry under
    `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`.
 2. Right-click the widget and choose **Exit TaskbarMedia**.
-3. Delete `TaskbarMedia.exe`, and the `settings.ini` and `TaskbarMedia.log`
-   next to it. If you ran it from a read-only folder, also delete
+3. Delete the exe, and the `settings.ini` and `.log` file next to it. If you ran it from a read-only folder, also delete
    `%APPDATA%\TaskbarMedia`.
 
 Nothing else is left behind.

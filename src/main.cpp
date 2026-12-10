@@ -987,8 +987,8 @@ void UpdateVisibility() {
     ScheduleMarquee();
 }
 
-// Free space: left of the icons when they're centered, otherwise right of them
-// (see ChoosePlacement).
+// Free space: left of the icons when they're centered, otherwise right of them,
+// or the side the user chose (see ChoosePlacement).
 void ApplyGeometry() {
     TaskbarGeometry geo = g.watcher.Latest();
     if (!g.widget || geo.taskbar != g.taskbar) return;
@@ -1030,6 +1030,10 @@ void ApplyGeometry() {
     input.margin = Scale(kMargin);
     input.preferredWidth = Scale(kPreferredWidth);
     input.minWidth = Scale(kMinWidth);
+    input.side = g.settings.position == WidgetPosition::Left    ? PlacementSide::Left
+                 : g.settings.position == WidgetPosition::Right ? PlacementSide::Right
+                                                                : PlacementSide::Auto;
+    input.offset = Scale(static_cast<int>(g.settings.offset));
     static LONG loggedIconsRight = -1, loggedObstacle = -1;
     if (geo.icons.right != loggedIconsRight || geo.rightObstacleLeft != loggedObstacle) {
         loggedIconsRight = geo.icons.right;
@@ -1262,6 +1266,7 @@ void OnUpdateResult(std::unique_ptr<UpdateResult> result) {
 
 void ApplySettings(const Settings& next) {
     const bool updateCheckChanged = next.checkForUpdates != g.settings.checkForUpdates;
+    const bool positionChanged = next.position != g.settings.position || next.offset != g.settings.offset;
     const bool filterChanged = next.ignoredApps != g.settings.ignoredApps || next.pinnedApp != g.settings.pinnedApp ||
                                next.musicApps != g.settings.musicApps ||
                                next.browsers != g.settings.browsers ||
@@ -1278,6 +1283,7 @@ void ApplySettings(const Settings& next) {
     }
     if (hotkeysChanged) RegisterHotkeys();
     if (updateCheckChanged) ScheduleUpdateCheck(kFirstUpdateCheckMs); // or stop, when turned off
+    if (positionChanged) ApplyGeometry(); // the taskbar hasn't moved, so its last reading still holds
     if (g.settings.stayVisibleWhenPaused) {
         KillTimer(g.controller, kTimerIdleHide);
         g.idleHidden = false;

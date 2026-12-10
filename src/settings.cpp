@@ -3,6 +3,7 @@
 #include <shlobj.h>
 #include <algorithm>
 #include <cstdio>
+#include <cwchar>
 
 namespace {
 
@@ -26,6 +27,14 @@ constexpr wchar_t kTemplate[] =
     L"ArtColorSeekbar=1\r\n"
     L"; 1 = ask GitHub for a newer version at start and once a day, 0 = never.\r\n"
     L"CheckForUpdates=1\r\n"
+    L"\r\n"
+    L"[Position]\r\n"
+    L"; Auto = left of centered taskbar icons, or right of them when the left is full.\r\n"
+    L"; Left or Right = only that side; the widget hides while there's no room.\r\n"
+    L"Position=Auto\r\n"
+    L"; Extra space (0-1000 pixels at 100% scaling) between the widget and the screen\r\n"
+    L"; edge on the left side, or the icons on the right side. For other taskbar tools.\r\n"
+    L"Offset=0\r\n"
     L"\r\n"
     L"[Apps]\r\n"
     L"; Apps never to show, separated by ;  Use the name from the right-click\r\n"
@@ -59,6 +68,22 @@ std::wstring ReadString(const wchar_t* section, const wchar_t* key, const wchar_
 }
 
 } // namespace
+
+UINT ClampOffset(unsigned long offset) { return static_cast<UINT>(std::min<unsigned long>(offset, kMaxOffset)); }
+
+WidgetPosition ParsePosition(const std::wstring& text) {
+    if (_wcsicmp(text.c_str(), L"Left") == 0) return WidgetPosition::Left;
+    if (_wcsicmp(text.c_str(), L"Right") == 0) return WidgetPosition::Right;
+    return WidgetPosition::Auto;
+}
+
+const wchar_t* PositionName(WidgetPosition position) {
+    switch (position) {
+    case WidgetPosition::Left: return L"Left";
+    case WidgetPosition::Right: return L"Right";
+    default: return L"Auto";
+    }
+}
 
 UINT ClampHideAfterPausedSeconds(unsigned long seconds) {
     return static_cast<UINT>(std::clamp<unsigned long>(seconds, kMinHideAfterPausedSeconds, kMaxHideAfterPausedSeconds));
@@ -123,6 +148,8 @@ Settings LoadSettings() {
         GetPrivateProfileIntW(L"General", L"HideAfterPausedSeconds", 30, path.c_str()));
     s.artColorSeekbar = GetPrivateProfileIntW(L"General", L"ArtColorSeekbar", 1, path.c_str()) != 0;
     s.checkForUpdates = GetPrivateProfileIntW(L"General", L"CheckForUpdates", 1, path.c_str()) != 0;
+    s.position = ParsePosition(ReadString(L"Position", L"Position", L"Auto"));
+    s.offset = ClampOffset(GetPrivateProfileIntW(L"Position", L"Offset", 0, path.c_str()));
     s.ignoredApps = SplitList(ReadString(L"Apps", L"Ignore", L""));
     s.pinnedApp = ReadString(L"Apps", L"Pinned", L"");
     s.preferMusicApps = GetPrivateProfileIntW(L"Apps", L"PreferMusicApps", 1, path.c_str()) != 0;
@@ -146,6 +173,8 @@ void SaveSettings(const Settings& s) {
                                std::to_wstring(s.hideAfterPausedSeconds).c_str(), path.c_str());
     WritePrivateProfileStringW(L"General", L"ArtColorSeekbar", s.artColorSeekbar ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"General", L"CheckForUpdates", s.checkForUpdates ? L"1" : L"0", path.c_str());
+    WritePrivateProfileStringW(L"Position", L"Position", PositionName(s.position), path.c_str());
+    WritePrivateProfileStringW(L"Position", L"Offset", std::to_wstring(s.offset).c_str(), path.c_str());
     WritePrivateProfileStringW(L"Apps", L"Ignore", JoinList(s.ignoredApps).c_str(), path.c_str());
     WritePrivateProfileStringW(L"Apps", L"Pinned", s.pinnedApp.c_str(), path.c_str());
     WritePrivateProfileStringW(L"Apps", L"PreferMusicApps", s.preferMusicApps ? L"1" : L"0", path.c_str());

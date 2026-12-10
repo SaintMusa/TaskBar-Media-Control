@@ -3,7 +3,7 @@
 #include <functional>
 #include "settings.h"
 
-// The settings window: three pages (General, Apps, Hotkeys) that change the
+// The settings window: four pages (General, Taskbar, Apps, Hotkeys) that change the
 // same settings.ini the file editor does. A change applies and saves at once,
 // and edits made to the file by hand show up here while it's open. Like the
 // pop-up, it exists only while open.

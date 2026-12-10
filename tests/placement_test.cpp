@@ -133,6 +133,71 @@ void TestObstacleBeyondTheBar() {
     CHECK(!ChoosePlacement(in).fits);
 }
 
+void TestSideLeftOnly() {
+    PlacementInput in = Centered();
+    in.side = PlacementSide::Left;
+    Placement p = ChoosePlacement(in);
+    CHECK(p.fits && !p.rightOfIcons && p.left == 8);
+
+    // Left-aligned icons leave no room on the left: hide rather than move right.
+    in = LeftAligned();
+    in.side = PlacementSide::Left;
+    p = ChoosePlacement(in);
+    CHECK(!p.fits);
+    CHECK(p.available == -16); // 0 - 0 - 2 * 8
+}
+
+void TestSideRightOnly() {
+    PlacementInput in = Centered();
+    in.side = PlacementSide::Right; // room on the left too, but the user chose right
+    Placement p = ChoosePlacement(in);
+    CHECK(p.fits && p.rightOfIcons);
+    CHECK(p.left == 1233); // 1225 + 8
+    CHECK(p.width == 300);
+
+    in.hasIcons = false; // the right side can't be found
+    p = ChoosePlacement(in);
+    CHECK(!p.fits);
+}
+
+void TestOffsetOnTheLeft() {
+    PlacementInput in = Centered();
+    in.offset = 100;
+    Placement p = ChoosePlacement(in);
+    CHECK(p.fits && !p.rightOfIcons);
+    CHECK(p.left == 108);       // 0 + 8 + 100
+    CHECK(p.available == 580);  // 680 - 100
+
+    // With the Widgets button on the left, the offset counts from its edge.
+    in.hasWidgetsButton = true;
+    in.widgetsLeft = 0;
+    in.widgetsRight = 100;
+    p = ChoosePlacement(in);
+    CHECK(p.left == 208);
+}
+
+void TestOffsetOnTheRight() {
+    PlacementInput in = LeftAligned();
+    in.offset = 50;
+    const Placement p = ChoosePlacement(in);
+    CHECK(p.fits && p.rightOfIcons);
+    CHECK(p.left == 587); // 529 + 8 + 50
+}
+
+void TestOffsetShrinksThenHides() {
+    PlacementInput in = Centered(); // 680 px free on the left
+    in.offset = 400;                // 280 left: still fits, narrower
+    Placement p = ChoosePlacement(in);
+    CHECK(p.fits && !p.rightOfIcons && p.width == 280);
+
+    // 80 px left on the left; the offset applies on the right too, leaving
+    // 1713 - 1225 - 16 - 600 = -128 there. Nowhere fits.
+    in.offset = 600;
+    p = ChoosePlacement(in);
+    CHECK(!p.fits);
+    CHECK(p.available == 80);
+}
+
 } // namespace
 
 int main() {
@@ -145,6 +210,11 @@ int main() {
     TestWidgetsButtonRightOfIconsIsAnObstacle();
     TestNoIconExtentKnown();
     TestObstacleBeyondTheBar();
+    TestSideLeftOnly();
+    TestSideRightOnly();
+    TestOffsetOnTheLeft();
+    TestOffsetOnTheRight();
+    TestOffsetShrinksThenHides();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
     return failures ? 1 : 0;
 }

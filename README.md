@@ -25,7 +25,8 @@ because the exe isn't code-signed (signed with a paid certificate). Click
 **More info**, then **Run anyway**.
 
 Requires Windows 11. The widget sits in the free space left of centered
-taskbar icons, or right of the icons when they are left-aligned.
+taskbar icons, or right of the icons when they are left-aligned. You can pick
+the side and add space to make room for other taskbar tools.
 
 ## Features
 
@@ -55,6 +56,7 @@ taskbar icons, or right of the icons when they are left-aligned.
 
 - Hides itself when nothing is playing, or after a while paused (or stays, if you prefer)
 - A settings window for every option, including picking hotkeys by pressing them
+- Choose which side of the taskbar icons it sits on, and nudge it along
 - Optional global hotkeys, off by default
 - Optional start with Windows
 - Tells you when a new version is out on GitHub (can be turned off)

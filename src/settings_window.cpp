@@ -24,15 +24,17 @@ constexpr int kClientWidth = 640, kClientHeight = 560;
 constexpr int kNavWidth = 176, kNavInset = 8, kNavTop = 20, kNavItem = 40, kNavGap = 4;
 constexpr int kPad = 32;
 constexpr int kTitleTop = 22, kTitleHeight = 36, kRowsTop = 76;
-constexpr int kToggleRow = 56, kNumberRow = 56, kHotkeyRow = 56, kLinkRow = 48, kNoteRow = 40, kTextRow = 84;
+constexpr int kToggleRow = 56, kChoiceRow = 56, kNumberRow = 56, kHotkeyRow = 56, kLinkRow = 48, kNoteRow = 40, kTextRow = 84;
 constexpr int kBoxHeight = 32, kBoxRadius = 6, kBoxPad = 10, kEditHeight = 18;
 constexpr int kToggleWidth = 40, kToggleHeight = 20;
+constexpr int kChoiceBoxWidth = 200;
 constexpr int kNumberBoxWidth = 88, kHotkeyBoxWidth = 232, kClearSize = 24;
 
 constexpr int kEditIdFirst = 1000;
 
 // Segoe Fluent Icons code points.
 constexpr wchar_t kGlyphGeneral = 0xE713, kGlyphApps = 0xE71D, kGlyphKeyboard = 0xE765, kGlyphClear = 0xE711;
+constexpr wchar_t kGlyphTaskbar = 0xE7F4, kGlyphNextChoice = 0xE76C;
 
 // DWM attributes newer than some SDK headers.
 constexpr DWORD kUseImmersiveDarkMode = 20;
@@ -40,11 +42,13 @@ constexpr DWORD kBorderColor = 34;   // DWMWA_BORDER_COLOR
 constexpr DWORD kCaptionColor = 35;  // DWMWA_CAPTION_COLOR
 constexpr DWORD kCaptionTextColor = 36; // DWMWA_TEXT_COLOR
 
-enum class Page { General, Apps, Hotkeys };
-enum class Kind { Toggle, Number, Text, Hotkey, Link, Note };
+enum class Page { General, Taskbar, Apps, Hotkeys };
+// Choice: a few named values; clicking the row moves to the next one.
+enum class Kind { Toggle, Choice, Number, Text, Hotkey, Link, Note };
 enum class Field {
     None,
     StartWithWindows, StayVisible, HideAfter, ArtColor, CheckUpdates, CheckNow, OpenFile,
+    Position, Offset,
     Pinned, Ignored, PreferMusic, MusicApps, PreferNonBrowsers, Browsers,
     HotkeyNote, HkPlayPause, HkNext, HkPrevious, HkSwitchApp,
 };
@@ -65,6 +69,12 @@ constexpr RowSpec kGeneralRows[] = {
      L"Ask GitHub once a day. You have version " TM_VERSION_WTEXT L"."},
     {Field::CheckNow, Kind::Link, L"Check for updates now", nullptr},
     {Field::OpenFile, Kind::Link, L"Open settings file", nullptr},
+};
+constexpr RowSpec kTaskbarRows[] = {
+    {Field::Position, Kind::Choice, L"Position", L"Which side of the taskbar icons the widget goes on."},
+    {Field::Offset, Kind::Number, L"Extra space", L"Pixels between the widget and the screen edge or icons."},
+    {Field::None, Kind::Note, L"Automatic moves right of the icons when the left is full. "
+                              L"Left or Right hides while that side has no room.", nullptr},
 };
 constexpr RowSpec kAppsRows[] = {
     {Field::Pinned, Kind::Text, L"Pinned app", L"Always shown while it's open, over every other rule."},
@@ -89,6 +99,7 @@ struct NavSpec {
 };
 constexpr NavSpec kNav[] = {
     {Page::General, L"General", kGlyphGeneral},
+    {Page::Taskbar, L"Taskbar", kGlyphTaskbar},
     {Page::Apps, L"Apps", kGlyphApps},
     {Page::Hotkeys, L"Hotkeys", kGlyphKeyboard},
 };
@@ -164,6 +175,7 @@ bool Contains(const D2D1_RECT_F& r, POINT pt) {
 const RowSpec* RowsOf(Page page, int& count) {
     switch (page) {
     case Page::General: count = static_cast<int>(std::size(kGeneralRows)); return kGeneralRows;
+    case Page::Taskbar: count = static_cast<int>(std::size(kTaskbarRows)); return kTaskbarRows;
     case Page::Apps: count = static_cast<int>(std::size(kAppsRows)); return kAppsRows;
     case Page::Hotkeys: count = static_cast<int>(std::size(kHotkeyRows)); return kHotkeyRows;
     }
@@ -174,6 +186,7 @@ const RowSpec* RowsOf(Page page, int& count) {
 int HeightOf(Kind kind) {
     switch (kind) {
     case Kind::Toggle: return kToggleRow;
+    case Kind::Choice: return kChoiceRow;
     case Kind::Number: return kNumberRow;
     case Kind::Text: return kTextRow;
     case Kind::Hotkey: return kHotkeyRow;
@@ -208,6 +221,7 @@ bool ToggleValue(Field field, const Settings& s) {
 std::wstring TextValue(Field field, const Settings& s) {
     switch (field) {
     case Field::HideAfter: return std::to_wstring(s.hideAfterPausedSeconds);
+    case Field::Offset: return std::to_wstring(s.offset);
     case Field::Pinned: return s.pinnedApp;
     case Field::Ignored: return JoinList(s.ignoredApps);
     case Field::MusicApps: return JoinList(s.musicApps);
@@ -230,12 +244,35 @@ void ApplyText(Field field, const std::wstring& text, Settings& s) {
         s.hideAfterPausedSeconds = ClampHideAfterPausedSeconds(wcstoul(digits.c_str(), nullptr, 10));
         break;
     }
+    case Field::Offset: {
+        const std::wstring digits = Trimmed(text);
+        if (digits.empty()) return;
+        s.offset = ClampOffset(wcstoul(digits.c_str(), nullptr, 10));
+        break;
+    }
     case Field::Pinned: s.pinnedApp = Trimmed(text); break;
     case Field::Ignored: s.ignoredApps = SplitList(text); break;
     case Field::MusicApps: s.musicApps = SplitList(text); break;
     case Field::Browsers: s.browsers = SplitList(text); break;
     default: break;
     }
+}
+
+// What a Choice row shows, and what clicking it moves to.
+std::wstring ChoiceValue(Field field, const Settings& s) {
+    if (field != Field::Position) return {};
+    switch (s.position) {
+    case WidgetPosition::Left: return L"Left of the icons";
+    case WidgetPosition::Right: return L"Right of the icons";
+    default: return L"Automatic";
+    }
+}
+
+void NextChoice(Field field, Settings& s) {
+    if (field != Field::Position) return;
+    s.position = s.position == WidgetPosition::Auto   ? WidgetPosition::Left
+                 : s.position == WidgetPosition::Left ? WidgetPosition::Right
+                                                      : WidgetPosition::Auto;
 }
 
 void FlipToggle(Field field, Settings& s) {
@@ -344,6 +381,10 @@ void BuildPage() {
         case Kind::Toggle:
             item.box = D2D1::RectF(right - S(kToggleWidth), middle - S(kToggleHeight) / 2, right,
                                    middle + S(kToggleHeight) / 2);
+            break;
+        case Kind::Choice:
+            item.box = D2D1::RectF(right - S(kChoiceBoxWidth), middle - S(kBoxHeight) / 2, right,
+                                   middle + S(kBoxHeight) / 2);
             break;
         case Kind::Number:
             item.box = D2D1::RectF(right - S(kNumberBoxWidth), middle - S(kBoxHeight) / 2, right,
@@ -617,7 +658,10 @@ void DrawRowText(const Item& item, float rightLimit, bool enabled, ID2D1SolidCol
 void DrawPage(ID2D1SolidColorBrush* brush) {
     const Settings settings = win.host.get();
     const float left = S(kNavWidth + kPad), right = S(kClientWidth - kPad);
-    const wchar_t* title = win.page == Page::General ? L"General" : win.page == Page::Apps ? L"Apps" : L"Hotkeys";
+    const wchar_t* title = win.page == Page::General   ? L"General"
+                           : win.page == Page::Taskbar ? L"Taskbar"
+                           : win.page == Page::Apps    ? L"Apps"
+                                                       : L"Hotkeys";
     brush->SetColor(Ink(0.95f));
     Text(title, win.titleFormat.Get(), D2D1::RectF(left, S(kTitleTop), right, S(kTitleTop + kTitleHeight)), brush);
 
@@ -636,8 +680,26 @@ void DrawPage(ID2D1SolidColorBrush* brush) {
             DrawToggle(item.box, ToggleValue(item.spec->field, settings), hovered, brush);
             break;
         }
+        case Kind::Choice: {
+            if (hovered) { // the whole row is the button, like a toggle
+                brush->SetColor(Ink(win.pressedItem == i ? 0.03f : 0.05f));
+                win.target->FillRoundedRectangle(
+                    D2D1::RoundedRect(D2D1::RectF(left - S(12), item.top + S(2), right + S(12), item.top + item.height - S(2)),
+                                      S(kBoxRadius), S(kBoxRadius)), brush);
+            }
+            DrawRowText(item, item.box.left - S(16), true, brush);
+            RoundedBox(item.box, false, brush);
+            const D2D1_RECT_F chevron = D2D1::RectF(item.box.right - S(kBoxHeight), item.box.top, item.box.right, item.box.bottom);
+            brush->SetColor(Ink(0.95f));
+            Text(ChoiceValue(item.spec->field, settings), win.boxFormat.Get(),
+                 D2D1::RectF(item.box.left + S(kBoxPad), item.box.top, chevron.left, item.box.bottom), brush);
+            brush->SetColor(Ink(hovered ? 0.95f : 0.6f));
+            Glyph(kGlyphNextChoice, chevron, brush);
+            break;
+        }
         case Kind::Number: {
-            const bool enabled = !settings.stayVisibleWhenPaused;
+            // The pause delay only matters when the widget hides after a pause.
+            const bool enabled = item.spec->field != Field::HideAfter || !settings.stayVisibleWhenPaused;
             DrawRowText(item, item.box.left - S(16), enabled, brush);
             RoundedBox(item.box, item.edit && item.edit == win.focusedEdit, brush);
             break;
@@ -720,6 +782,7 @@ int ItemAt(POINT pt, bool& onClear) {
         const Item& item = win.items[i];
         switch (item.spec->kind) {
         case Kind::Toggle:
+        case Kind::Choice:
         case Kind::Link:
             if (pt.y >= item.top && pt.y < item.top + item.height && pt.x >= S(kNavWidth)) return i;
             break;
@@ -760,6 +823,9 @@ void OnLeftUp(POINT pt) {
                 } else {
                     ChangeSettings([&](Settings& s) { FlipToggle(field, s); });
                 }
+                break;
+            case Kind::Choice:
+                ChangeSettings([&](Settings& s) { NextChoice(field, s); });
                 break;
             case Kind::Link:
                 if (field == Field::CheckNow) {

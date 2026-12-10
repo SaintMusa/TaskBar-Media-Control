@@ -3,6 +3,9 @@
 #include <string>
 #include <vector>
 
+// Which side of the taskbar icons the widget goes on.
+enum class WidgetPosition { Auto, Left, Right };
+
 // User settings, kept in settings.ini next to TaskbarMedia.exe (or in
 // %APPDATA%\TaskbarMedia when that folder isn't writable). The file is plain
 // text with a comment on every setting, so it can be edited by hand; the app
@@ -15,6 +18,13 @@ struct Settings {
     bool artColorSeekbar = true;
     // Ask GitHub for a newer release at start and once a day.
     bool checkForUpdates = true;
+
+    // Auto: left of centered icons, or right of them when the left is full.
+    // Left / Right: only that side; the widget hides while it has no room.
+    WidgetPosition position = WidgetPosition::Auto;
+    // Extra space, in DIPs, between the widget and the bar's edge (left side)
+    // or the icons (right side), to make room for other taskbar tools.
+    UINT offset = 0;
 
     // Apps never to show, matched exactly (ignoring case) against the app's
     // name ("Spotify"), exe ("msedge.exe") or AppUserModelID.
@@ -47,6 +57,15 @@ struct Settings {
 constexpr UINT kMinHideAfterPausedSeconds = 1;
 constexpr UINT kMaxHideAfterPausedSeconds = 86400;
 UINT ClampHideAfterPausedSeconds(unsigned long seconds);
+
+// Offset is kept within a wide taskbar's width; "-1" in the file reads as
+// 4294967295 and would push the widget off the screen.
+constexpr UINT kMaxOffset = 1000;
+UINT ClampOffset(unsigned long offset);
+
+// "Auto", "Left" or "Right" in the file, in any case; anything else is Auto.
+WidgetPosition ParsePosition(const std::wstring& text);
+const wchar_t* PositionName(WidgetPosition position);
 
 std::wstring SettingsPath();
 // Creates the file with defaults and comments on first run.

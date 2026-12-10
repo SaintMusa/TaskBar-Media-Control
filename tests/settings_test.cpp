@@ -29,10 +29,34 @@ void TestHideAfterPausedSeconds() {
     CHECK(ClampHideAfterPausedSeconds(4294967295u) * 1000ull <= 0xFFFFFFFFull);
 }
 
+void TestOffset() {
+    CHECK(ClampOffset(0) == 0);
+    CHECK(ClampOffset(250) == 250);
+    CHECK(ClampOffset(1000) == 1000);
+    CHECK(ClampOffset(1001) == 1000);
+    CHECK(ClampOffset(4294967295u) == 1000); // "-1" in the file
+}
+
+void TestPosition() {
+    CHECK(ParsePosition(L"Auto") == WidgetPosition::Auto);
+    CHECK(ParsePosition(L"Left") == WidgetPosition::Left);
+    CHECK(ParsePosition(L"Right") == WidgetPosition::Right);
+    CHECK(ParsePosition(L"right") == WidgetPosition::Right); // hand-edited, any case
+    CHECK(ParsePosition(L"LEFT") == WidgetPosition::Left);
+    CHECK(ParsePosition(L"") == WidgetPosition::Auto);
+    CHECK(ParsePosition(L"middle") == WidgetPosition::Auto);
+    // What's written reads back as the same setting.
+    for (WidgetPosition p : {WidgetPosition::Auto, WidgetPosition::Left, WidgetPosition::Right}) {
+        CHECK(ParsePosition(PositionName(p)) == p);
+    }
+}
+
 } // namespace
 
 int main() {
     TestHideAfterPausedSeconds();
+    TestOffset();
+    TestPosition();
     std::printf(failures ? "%d check(s) failed\n" : "All checks passed\n", failures);
     return failures ? 1 : 0;
 }
